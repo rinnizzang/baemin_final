@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>배달의민족 - 주문하기 통합 개선안 프로토타입</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #E5E7EB;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* 모바일 앱 컨테이너 */
+    .app-shell {
+      width: 100%;
+      max-width: 430px;
+      height: 100dvh;
+      background-color: #F4F5F7;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
+    }
+
+    /* 중앙 자동 스크롤 뷰포트 */
+    .scroll-viewport {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 26vh 20px 38vh 20px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .scroll-viewport::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* 섹션 카드 공통 스타일 */
+    .section-card {
+      background-color: #FFFFFF;
+      border-radius: 18px;
+      box-shadow: 0 3px 14px rgba(0, 0, 0, 0.055);
+      border: 1.5px solid rgba(0, 0, 0, 0.04);
+      margin-bottom: 16px;
+      overflow: hidden;
+      transition:
+        background-color 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.3s ease,
+        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 접힌(완료된) 섹션 카드 스타일 */
+    .section-card.collapsed {
+      background-color: #F3F4F6;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      border-color: #E5E7EB;
+      cursor: pointer;
+    }
+    .section-card.collapsed:hover {
+      background-color: #ECEEF2;
+    }
+
+    /* 결제수단 필수 미선택 시 아웃라인 강조 */
+    @keyframes requiredShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px); }
+      40% { transform: translateX(5px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .section-card.required-alert {
+      border-color: #EF4444 !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16), 0 6px 20px rgba(239, 68, 68, 0.12) !important;
+      animation: requiredShake 0.42s ease;
+    }
+
+    /* 섹션 등장 애니메이션 */
+    @keyframes sectionReveal {
+      0% {
+        opacity: 0;
+        transform: translateY(16px) scale(0.98);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .section-reveal {
+      animation: sectionReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 아코디언 바디 부드러운 열림/닫힘 */
+    .accordion-body {
+      display: grid;
+      grid-template-rows: 1fr;
+      transition: grid-template-rows 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+      opacity: 1;
+    }
+    .section-card.collapsed .accordion-body {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+
+    /* 접힌 상태 헤더 애니메이션 */
+    .collapsed-header {
+      max-height: 0;
+      opacity: 0;
+      padding: 0 22px;
+      overflow: hidden;
+      transition: max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, padding 0.32s ease;
+    }
+    .section-card.collapsed .collapsed-header {
+      max-height: 76px;
+      opacity: 1;
+      padding: 18px 22px;
+    }
+
+    /* 아이콘 옵션 버튼 */
+    .icon-option-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      background: transparent;
+      border: none;
+      padding: 4px 2px;
+      border-radius: 12px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .icon-option-btn:active {
+      transform: scale(0.93);
+    }
+
+    .icon-visual-box {
+      position: relative;
+      width: 66px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 7px;
+    }
+
+    .icon-graphic {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: filter 0.22s ease, opacity 0.22s ease, transform 0.2s ease;
+    }
+
+    /* 2회 클릭(X) 시 아이콘 흑백 처리 */
+    .icon-option-btn[data-choice="no"] .icon-graphic {
+      filter: grayscale(100%) brightness(0.95) contrast(0.92);
+      opacity: 0.62;
+    }
+
+    /* O / X 오버레이 배지 */
+    .mark-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(0.7);
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .icon-option-btn[data-choice="yes"] .mark-overlay.mark-yes,
+    .icon-option-btn[data-choice="no"] .mark-overlay.mark-no {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* 직접 입력 연필 버튼 활성 표시 */
+    .custom-pencil-btn.active .pencil-box {
+      background-color: rgba(28, 227, 206, 0.14);
+      border-color: #00B8A9;
+    }
+    .custom-pencil-btn.active .icon-label {
+      color: #009E91;
+      font-weight: 700;
+    }
+
+    .icon-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #111827;
+      line-height: 1.28;
+      text-align: center;
+      word-break: keep-all;
+      transition: color 0.18s ease, font-weight 0.18s ease;
+    }
+    .icon-option-btn[data-choice="yes"] .icon-label {
+      color: #15803D;
+      font-weight: 700;
+    }
+    .icon-option-btn[data-choice="no"] .icon-label {
+      color: #9CA3AF;
+    }
+
+    /* 섹션 하단 액션 버튼 (넘어가기 / 선택 완료 / 주소 등록) */
+    .section-action-btn {
+      width: 100%;
+      height: 40px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 700;
+      background-color: #BCEEE8;
+      color: #0D7A6E;
+      transition: background-color 0.22s ease, color 0.22s ease, transform 0.15s ease;
+    }
+    .section-action-btn:hover {
+      background-color: #A9E8E0;
+    }
+    .section-action-btn:active {
+      transform: scale(0.99);
+    }
+    .section-action-btn.has-choice {
+      background-color: #9CE6DD;
+      color: #086359;
+    }
+
+    /* 하단 결제하기 버튼 */
+    .pay-btn {
+      background-color: #1CE3CE;
+      color: #111827;
+      box-shadow: 0 6px 18px rgba(28, 227, 206, 0.34);
+      transition: transform 0.16s ease, background-color 0.2s ease;
+    }
+    .pay-btn:hover {
+      background-color: #15D6C2;
+    }
+    .pay-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* 주문서 오버레이 전환 */
+    @keyframes sheetFadeIn {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+    @keyframes sheetCardPop {
+      0% {
+        opacity: 0;
+        transform: translateY(18px) scale(0.97);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .order-sheet-backdrop {
+      animation: sheetFadeIn 0.25s ease forwards;
+    }
+    .order-sheet-card {
+      animation: sheetCardPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 토스트 알림 */
+    .toast-pill {
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- 상단 고정 헤더 -->
+    <header class="sticky top-0 z-30 bg-white h-14 px-4 flex items-center justify-between shadow-[0_1px_4px_rgba(0,0,0,0.06)] shrink-0">
+      <div class="w-14"></div>
+      <h1 class="text-[17px] font-bold text-gray-900 tracking-tight">주문하기</h1>
+      <div class="w-14 flex justify-end">
+        <button
+          id="resetBtn"
+          type="button"
+          onclick="resetPrototype()"
+          title="처음부터 다시하기"
+          class="text-xs font-medium text-gray-400 hover:text-gray-700 px-2 py-1 rounded-md hover:bg-gray-100 transition"
+        >
+          초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- 중앙 자동 스크롤 뷰포트 -->
+    <main id="scrollViewport" class="scroll-viewport">
+      <div id="sectionsContainer" class="w-full max-w-[360px] mx-auto">
+
+        <!-- =========================================================
+             SECTION 0: 배달 주소 (초기에는 접힌 상태, 클릭 시 01.png 열림)
+        ========================================================== -->
+        <section id="section-0" data-step="0" class="section-card collapsed">
+          <!-- 접힌 상태 헤더 -->
+          <div class="collapsed-header flex items-center justify-between" onclick="handleHeaderClick(0)">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-[16px] font-bold text-gray-900 shrink-0">배달 주소</span>
+              <span id="summary-0" class="text-[13px] text-gray-500 truncate"></span>
+            </div>
+            <svg class="w-6 h-6 text-[#1CE3CE] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <!-- 펼쳤을 때 입력 폼 (01.png) -->
+          <div class="accordion-body">
+            <div class="accordion-inner">
+              <div class="p-5">
+                <h2 class="text-[16px] font-bold text-gray-900 mb-3.5">배달 주소</h2>
+
+                <!-- 지도 영역 -->
+                <div class="w-full h-[140px] bg-[#E5E7EB] rounded-xl mb-4 relative overflow-hidden border border-gray-200">
+                  <img
+                    src="./map.png"
+                    alt="신촌 배달 주소 지도"
+                    class="w-full h-full object-cover"
+                    onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src='map.png';}else{this.style.display='none';this.nextElementSibling.classList.remove('hidden');}"
+                  />
+                  <!-- map.png 미존재 시 신촌 지도 폴백 -->
+                  <svg class="hidden w-full h-full" viewBox="0 0 360 140" fill="none" preserveAspectRatio="xMidYMid slice">
+                    <rect width="360" height="140" fill="#F2F4F7"/>
+                    <path d="M115 20C145 10 215 12 245 35C265 55 245 92 205 102C160 112 110 95 102 62C96 40 102 26 115 20Z" fill="#DCE8F8"/>
+                    <path d="M0 24L82 46L138 112L218 110L286 15L302 0" stroke="#FDE08D" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M0 32L76 52L134 118L222 116L360 98" stroke="#34D399" stroke-width="1.8"/>
+                    <text x="180" y="34" text-anchor="middle" fill="#4B6CB7" font-size="9" font-weight="700">연세대학교 신촌캠퍼스</text>
+                    <text x="202" y="88" text-anchor="middle" fill="#DC2626" font-size="8.5" font-weight="700">세브란스병원</text>
+                    <text x="214" y="129" text-anchor="middle" fill="#374151" font-size="8.5" font-weight="700">신촌역</text>
+                  </svg>
+                  <div class="pointer-events-none absolute left-[54%] top-[16%] -translate-x-1/2">
+                    <svg width="24" height="30" viewBox="0 0 24 30" fill="none">
+                      <path d="M12 0C5.37 0 0 5.37 0 12C0 20.25 12 30 12 30C12 30 24 20.25 24 12C24 5.37 18.63 0 12 0ZM12 16.2C9.68 16.2 7.8 14.32 7.8 12C7.8 9.68 9.68 7.8 12 7.8C14.32 7.8 16.2 9.68 16.2 12C16.2 14.32 14.32 16.2 12 16.2Z" fill="#111827"/>
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- 기본 주소 -->
+                <div class="mb-3">
+                  <p class="text-[15px] font-bold text-gray-900 mb-1.5">서울 서대문구 연세로50</p>
+                  <input
+                    id="detailAddressInput"
+                    type="text"
+                    placeholder="상세 주소 입력"
+                    class="w-full h-[38px] px-3 text-[13.5px] text-gray-800 placeholder-gray-400 border border-gray-300 rounded-md focus:outline-none focus:border-gray-800 transition"
+                  />
+                </div>
+
+                <!-- 공동현관 비밀번호 -->
+                <div class="mb-3">
+                  <label for="gateCodeInput" class="block text-[13.5px] font-bold text-gray-900 mb-1.5">공동현관 비밀번호</label>
+                  <input
+                    id="gateCodeInput"
+                    type="text"
+                    value="#1234"
+                    placeholder="예) #1234"
+                    class="w-full h-[38px] px-3 text-[13.5px] text-gray-800 placeholder-gray-400 border border-gray-300 rounded-md focus:outline-none focus:border-gray-800 transition"
+                  />
+                </div>
+
+                <!-- 찾아오는 길 안내 -->
+                <div class="mb-5">
+                  <label for="directionInput" class="block text-[13.5px] font-bold text-gray-900 mb-1.5">찾아오는 길 안내</label>
+                  <input
+                    id="directionInput"
+                    type="text"
+                    value="언더우드관 뒤 건물이에요"
+                    placeholder="예) 언더우드관 뒤 건물이에요"
+                    class="w-full h-[38px] px-3 text-[13.5px] text-gray-800 placeholder-gray-400 border border-gray-300 rounded-md focus:outline-none focus:border-gray-800 transition"
+                  />
+                </div>
+
+                <!-- 주소 등록 버튼 -->
+                <button
+                  id="submitAddressBtn"
+                  type="button"
+                  onclick="submitAddress()"
+                  class="section-action-btn"
+                >
+                  주소 등록
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 1: 배달 요청사항 (초기 첫 화면 - 02.png)
+        ========================================================== -->
+        <section id="section-1" data-step="1" class="section-card section-reveal">
+          <div class="collapsed-header flex items-center justify-between" onclick="handleHeaderClick(1)">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-[16px] font-bold text-gray-900 shrink-0">배달 요청사항</span>
+              <span id="summary-1" class="text-[13px] text-gray-500 truncate"></span>
+            </div>
+            <svg class="w-6 h-6 text-[#1CE3CE] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <div class="accordion-body">
+            <div class="accordion-inner">
+              <div class="p-5">
+                <h2 class="text-[16px] font-bold text-gray-900 mb-4">배달 요청사항</h2>
+
+                <!-- 4열 아이콘 그리드: 노크하기 / 초인종 누르기 / 전화하기 / 직접 입력 -->
+                <div class="grid grid-cols-4 gap-1.5 mb-4">
+                  <!-- 1. 노크하기 -->
+                  <button
+                    type="button"
+                    data-group="delivery"
+                    data-id="knock"
+                    data-label="노크하기"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <rect x="14" y="6" width="28" height="44" rx="3" fill="#F59E0B" stroke="#1E293B" stroke-width="2.2"/>
+                          <rect x="18" y="10" width="20" height="36" rx="1.5" fill="#FCD34D" stroke="#B45309" stroke-width="1.3"/>
+                          <path d="M24 20.5C25.5 19.2 27.5 19.2 29 20.5" stroke="#1E293B" stroke-width="1.9" stroke-linecap="round"/>
+                          <path d="M22 17.5C24.8 15.3 28.2 15.3 31 17.5" stroke="#78350F" stroke-width="1.6" stroke-linecap="round"/>
+                          <path d="M23 30C23 27.5 25 25.5 27.5 25.5H29.5C31.7 25.5 33.5 27.3 33.5 29.5V33.5C33.5 36.5 31 39 28 39H26.5C24.5 39 23 37.5 23 35.5V30Z" fill="#E0F2FE" stroke="#1E293B" stroke-width="2" stroke-linejoin="round"/>
+                          <path d="M25.5 26V29.5M28 25.8V29.5M30.5 26.5V29.8" stroke="#1E293B" stroke-width="1.6" stroke-linecap="round"/>
+                          <path d="M23 32.5H27.5C28.6 32.5 29.5 33.4 29.5 34.5" stroke="#1E293B" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">노크하기</span>
+                  </button>
+
+                  <!-- 2. 초인종 누르기 -->
+                  <button
+                    type="button"
+                    data-group="delivery"
+                    data-id="doorbell"
+                    data-label="초인종 누르기"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M14 17C14.8 14 16.8 11.8 19.5 10.6" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round"/>
+                          <path d="M42 17C41.2 14 39.2 11.8 36.5 10.6" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round"/>
+                          <circle cx="28" cy="10.5" r="2.5" fill="#F59E0B" stroke="#1E293B" stroke-width="2"/>
+                          <path d="M28 13C20.8 13 16.5 18.2 16.5 26.5V34.5L13.5 38.5C12.8 39.4 13.4 40.8 14.6 40.8H41.4C42.6 40.8 43.2 39.4 42.5 38.5L39.5 34.5V26.5C39.5 18.2 35.2 13 28 13Z" fill="#FACC15" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round"/>
+                          <path d="M23.5 41C23.9 43.4 25.8 45 28 45C30.2 45 32.1 43.4 32.5 41" fill="#F59E0B" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">초인종 누르기</span>
+                  </button>
+
+                  <!-- 3. 전화하기 -->
+                  <button
+                    type="button"
+                    data-group="delivery"
+                    data-id="call"
+                    data-label="전화하기"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M31 15.5C36.2 16 40.2 20 40.7 25.2" stroke="#0284C7" stroke-width="2.1" stroke-linecap="round"/>
+                          <path d="M31 10.5C39 11.2 45.2 17.4 45.9 25.4" stroke="#38BDF8" stroke-width="1.9" stroke-linecap="round"/>
+                          <path d="M19.2 14.5C20.3 13.4 22.1 13.5 23.1 14.7L26.2 18.5C27.1 19.6 27 21.2 26 22.2L23.8 24.4C25.5 27.6 28.2 30.3 31.4 32L33.6 29.8C34.6 28.8 36.2 28.7 37.3 29.6L41.1 32.7C42.3 33.7 42.4 35.5 41.3 36.6L39.1 38.8C36.6 41.3 32.7 41.9 29.5 40.2C23.5 37 18.8 32.3 15.6 26.3C13.9 23.1 14.5 19.2 17 16.7L19.2 14.5Z" fill="#38BDF8" stroke="#1E293B" stroke-width="2.1" stroke-linejoin="round"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">전화하기</span>
+                  </button>
+
+                  <!-- 4. 직접 입력 (점선 연필 아이콘) -->
+                  <button
+                    id="deliveryPencilBtn"
+                    type="button"
+                    onclick="toggleCustomInputBox('delivery')"
+                    class="icon-option-btn custom-pencil-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="pencil-box w-[52px] h-[52px] rounded-xl border-[1.8px] border-dashed border-gray-400 flex items-center justify-center transition-colors">
+                        <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
+                          <path d="M25.5 7.5L32.5 14.5L15.5 31.5L7.5 32.5L8.5 24.5L25.5 7.5Z" stroke="#1E293B" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2"/>
+                          <path d="M22.5 10.5L29.5 17.5" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                          <path d="M9 24.5L15.5 31" stroke="#1E293B" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">직접 입력</span>
+                  </button>
+                </div>
+
+                <!-- 직접 입력 패널 (클릭 시 열림) -->
+                <div id="deliveryCustomPanel" class="hidden mb-4 pt-3 border-t border-gray-100">
+                  <div class="relative">
+                    <input
+                      id="deliveryCustomInput"
+                      type="text"
+                      oninput="onCustomInputChange('delivery')"
+                      placeholder="기사님께 전달할 요청사항을 입력해 주세요"
+                      class="w-full h-[38px] pl-3 pr-8 text-[13px] text-gray-800 placeholder-gray-400 border border-gray-300 rounded-md focus:outline-none focus:border-gray-800 transition"
+                    />
+                    <button
+                      type="button"
+                      onclick="clearCustomInput('delivery')"
+                      title="입력 지우기"
+                      class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <!-- 문구 칩 & 이전 작성 안내 문구 -->
+                  <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onclick="applyPhraseChip('delivery', '문 앞에 두고 가주세요')"
+                      class="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#E8FAF8] text-[#0D7A6E] border border-[#9CE6DD] hover:bg-[#D5F5F1] active:scale-[0.98] transition"
+                    >
+                      문 앞에 두고 가주세요
+                    </button>
+                    <span class="text-[11px] text-gray-400">이전에 작성했던 요청사항입니다</span>
+                  </div>
+                </div>
+
+                <!-- 동적 하단 버튼: 미선택 시 '넘어가기' / 선택 시 '선택 완료' -->
+                <button
+                  id="deliveryActionBtn"
+                  type="button"
+                  onclick="submitStep(1)"
+                  class="section-action-btn"
+                >
+                  넘어가기
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 2: 가게 요청사항 (03.png)
+        ========================================================== -->
+        <section id="section-2" data-step="2" class="section-card hidden">
+          <div class="collapsed-header flex items-center justify-between" onclick="handleHeaderClick(2)">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-[16px] font-bold text-gray-900 shrink-0">가게 요청사항</span>
+              <span id="summary-2" class="text-[13px] text-gray-500 truncate"></span>
+            </div>
+            <svg class="w-6 h-6 text-[#1CE3CE] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <div class="accordion-body">
+            <div class="accordion-inner">
+              <div class="p-5">
+                <h2 class="text-[16px] font-bold text-gray-900 mb-4">가게 요청사항</h2>
+
+                <!-- 3열 아이콘 그리드: 수저, 포크 받기 / 기본 반찬 받기 / 직접 입력 -->
+                <div class="grid grid-cols-3 gap-2 max-w-[290px] mx-auto mb-4">
+                  <!-- 1. 수저, 포크 받기 -->
+                  <button
+                    type="button"
+                    data-group="store"
+                    data-id="cutlery"
+                    data-label="수저, 포크 받기"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M17 9V17.5C17 19.7 18.8 21.5 21 21.5C23.2 21.5 25 19.7 25 17.5V9" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round"/>
+                          <path d="M21 9V27" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round"/>
+                          <rect x="19" y="27" width="4" height="20" rx="2" fill="#F59E0B" stroke="#1E293B" stroke-width="1.9"/>
+                          <ellipse cx="35" cy="15.5" rx="4.5" ry="6.5" fill="#7DD3FC" stroke="#1E293B" stroke-width="2"/>
+                          <path d="M35 22V27" stroke="#1E293B" stroke-width="2.1" stroke-linecap="round"/>
+                          <rect x="33" y="27" width="4" height="20" rx="2" fill="#F59E0B" stroke="#1E293B" stroke-width="1.9"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">수저, 포크 받기</span>
+                  </button>
+
+                  <!-- 2. 기본 반찬 받기 -->
+                  <button
+                    type="button"
+                    data-group="store"
+                    data-id="sidedish"
+                    data-label="기본 반찬 받기"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="19.5" fill="#E0F2FE" stroke="#475569" stroke-width="2.2"/>
+                          <circle cx="28" cy="28" r="14.5" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+                          <path d="M28 18C23.5 18 20.5 22.2 21.8 26.8C20.2 28.4 20.6 31.4 22.8 32.6C23.2 35.6 25.4 37.5 28 37.5C30.6 37.5 32.8 35.6 33.2 32.6C35.4 31.4 35.8 28.4 34.2 26.8C35.5 22.2 32.5 18 28 18Z" fill="#4ADE80" stroke="#15803D" stroke-width="1.8" stroke-linejoin="round"/>
+                          <path d="M28 21.5V35.5M28 26L24.5 23.5M28 29.5L31.5 27" stroke="#15803D" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">기본 반찬 받기</span>
+                  </button>
+
+                  <!-- 3. 직접 입력 (점선 연필 아이콘) -->
+                  <button
+                    id="storePencilBtn"
+                    type="button"
+                    onclick="toggleCustomInputBox('store')"
+                    class="icon-option-btn custom-pencil-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="pencil-box w-[52px] h-[52px] rounded-xl border-[1.8px] border-dashed border-gray-400 flex items-center justify-center transition-colors">
+                        <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
+                          <path d="M25.5 7.5L32.5 14.5L15.5 31.5L7.5 32.5L8.5 24.5L25.5 7.5Z" stroke="#1E293B" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3.2 2"/>
+                          <path d="M22.5 10.5L29.5 17.5" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+                          <path d="M9 24.5L15.5 31" stroke="#1E293B" stroke-width="1.6" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">직접 입력</span>
+                  </button>
+                </div>
+
+                <!-- 직접 입력 패널 (클릭 시 열림) -->
+                <div id="storeCustomPanel" class="hidden mb-4 pt-3 border-t border-gray-100">
+                  <div class="relative">
+                    <input
+                      id="storeCustomInput"
+                      type="text"
+                      oninput="onCustomInputChange('store')"
+                      placeholder="가게 사장님께 전달할 요청사항을 입력해 주세요"
+                      class="w-full h-[38px] pl-3 pr-8 text-[13px] text-gray-800 placeholder-gray-400 border border-gray-300 rounded-md focus:outline-none focus:border-gray-800 transition"
+                    />
+                    <button
+                      type="button"
+                      onclick="clearCustomInput('store')"
+                      title="입력 지우기"
+                      class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <!-- 문구 칩 & 이전 작성 안내 문구 -->
+                  <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onclick="applyPhraseChip('store', '치킨무 두개 주세요')"
+                      class="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#E8FAF8] text-[#0D7A6E] border border-[#9CE6DD] hover:bg-[#D5F5F1] active:scale-[0.98] transition"
+                    >
+                      치킨무 두개 주세요
+                    </button>
+                    <span class="text-[11px] text-gray-400">이전에 작성했던 요청사항입니다</span>
+                  </div>
+                </div>
+
+                <!-- 동적 하단 버튼: 미선택 시 '넘어가기' / 선택 시 '선택 완료' -->
+                <button
+                  id="storeActionBtn"
+                  type="button"
+                  onclick="submitStep(2)"
+                  class="section-action-btn"
+                >
+                  넘어가기
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 3: 결제수단 (*필수 - 04.png)
+        ========================================================== -->
+        <section id="section-3" data-step="3" class="section-card hidden">
+          <div class="collapsed-header flex items-center justify-between" onclick="handleHeaderClick(3)">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-[16px] font-bold text-gray-900 shrink-0">결제수단</span>
+              <span id="summary-3" class="text-[13px] text-gray-500 truncate"></span>
+            </div>
+            <svg class="w-6 h-6 text-[#1CE3CE] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <div class="accordion-body">
+            <div class="accordion-inner">
+              <div class="p-5">
+                <div class="flex items-center justify-between mb-4">
+                  <h2 class="text-[16px] font-bold text-gray-900">결제수단</h2>
+                  <span id="paymentRequiredLabel" class="text-[12.5px] font-normal text-[#00B8A9] transition-all">*필수</span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 mb-4">
+                  <!-- 1. 신용카드 -->
+                  <button
+                    type="button"
+                    data-group="payment"
+                    data-id="card"
+                    data-label="신용카드"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="58" height="52" viewBox="0 0 62 56" fill="none">
+                          <rect x="14" y="13" width="38" height="24" rx="4" transform="rotate(-14 14 13)" fill="#FBBF24" stroke="#1E293B" stroke-width="1.8"/>
+                          <path d="M13 20.5L47.5 11.8" stroke="#1E293B" stroke-width="3.2"/>
+                          <rect x="10" y="21" width="40" height="25" rx="4" fill="#3B82F6" stroke="#1E293B" stroke-width="2"/>
+                          <rect x="15" y="26.5" width="7" height="5.5" rx="1.2" fill="#FDE047" stroke="#1E293B" stroke-width="1.2"/>
+                          <rect x="15" y="38.5" width="5" height="2.4" rx="1.2" fill="#FFFFFF"/>
+                          <rect x="23" y="38.5" width="5" height="2.4" rx="1.2" fill="#FFFFFF"/>
+                          <rect x="31" y="38.5" width="5" height="2.4" rx="1.2" fill="#FFFFFF"/>
+                          <rect x="39" y="38.5" width="5" height="2.4" rx="1.2" fill="#FFFFFF"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">신용카드</span>
+                  </button>
+
+                  <!-- 2. 배민페이머니 -->
+                  <button
+                    type="button"
+                    data-group="payment"
+                    data-id="baeminpay"
+                    data-label="배민페이머니"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="66" height="42" viewBox="0 0 88 44" fill="none">
+                          <text x="3" y="28" fill="#2AC1BC" font-family="'Noto Sans KR', sans-serif" font-weight="900" font-size="16" letter-spacing="-0.8">배민</text>
+                          <circle cx="44" cy="22" r="9.5" fill="#FFD43B" stroke="#1F2937" stroke-width="1.6"/>
+                          <text x="44" y="25" text-anchor="middle" fill="#1F2937" font-family="'Inter', sans-serif" font-weight="900" font-size="6.8">PAY</text>
+                          <text x="56" y="28" fill="#1F2937" font-family="'Noto Sans KR', sans-serif" font-weight="900" font-size="16" letter-spacing="-0.8">페이</text>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">배민페이머니</span>
+                  </button>
+
+                  <!-- 3. 카카오페이 -->
+                  <button
+                    type="button"
+                    data-group="payment"
+                    data-id="kakaopay"
+                    data-label="카카오페이"
+                    data-choice="none"
+                    onclick="toggleIconChoice(this)"
+                    class="icon-option-btn"
+                  >
+                    <div class="icon-visual-box">
+                      <div class="icon-graphic">
+                        <svg width="64" height="42" viewBox="0 0 84 44" fill="none">
+                          <rect x="4" y="8" width="76" height="28" rx="14" fill="#FEE500"/>
+                          <ellipse cx="24" cy="21" rx="7.2" ry="5.6" fill="#191919"/>
+                          <path d="M20.5 25L18.8 29.2L23.5 26.2" fill="#191919"/>
+                          <text x="35" y="26.5" fill="#191919" font-family="'Inter', sans-serif" font-weight="800" font-size="16.5" letter-spacing="-0.5">pay</text>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-yes">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <circle cx="28" cy="28" r="20" fill="rgba(255,255,255,0.22)" stroke="#16A34A" stroke-width="4.5"/>
+                        </svg>
+                      </div>
+                      <div class="mark-overlay mark-no">
+                        <svg width="52" height="52" viewBox="0 0 56 56" fill="none">
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round"/>
+                          <path d="M15 15L41 41M41 15L15 41" stroke="#DC2626" stroke-width="4.8" stroke-linecap="round"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <span class="icon-label">카카오페이</span>
+                  </button>
+                </div>
+
+                <!-- 동적 하단 버튼: 처음부터 '선택 완료' 표시 -->
+                <button
+                  id="paymentActionBtn"
+                  type="button"
+                  onclick="submitStep(3)"
+                  class="section-action-btn"
+                >
+                  선택 완료
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 4: 할인쿠폰 (05.png)
+        ========================================================== -->
+        <section id="section-4" data-step="4" class="section-card hidden">
+          <div class="collapsed-header flex items-center justify-between" onclick="handleHeaderClick(4)">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-[16px] font-bold text-gray-900 shrink-0">할인쿠폰</span>
+              <span id="summary-4" class="text-[13px] text-[#2B38E6] font-medium truncate"></span>
+            </div>
+            <svg class="w-6 h-6 text-[#1CE3CE] shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+
+          <div class="accordion-body">
+            <div class="accordion-inner">
+              <div class="p-5">
+                <div class="flex items-baseline gap-2 mb-3.5">
+                  <h2 class="text-[16px] font-bold text-gray-900">할인쿠폰</h2>
+                  <span id="couponBadgeText" class="text-[11.5px] font-semibold text-[#2B38E6]">최대 할인 적용중</span>
+                </div>
+
+                <!-- 쿠폰 선택 박스 -->
+                <button
+                  type="button"
+                  onclick="toggleCouponDropdown()"
+                  class="w-full h-[42px] px-3.5 border border-gray-300 hover:border-gray-500 rounded-md flex items-center justify-between text-left transition bg-white"
+                >
+                  <span id="selectedCouponLabel" class="text-[14px] text-gray-800">
+                    <strong class="text-[#2B38E6] font-bold">3,000원</strong> 할인 적용됨
+                  </span>
+                  <svg id="couponChevron" class="w-4 h-4 text-gray-600 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+
+                <!-- 쿠폰 목록 선택 드롭다운 -->
+                <div id="couponDropdown" class="hidden mt-2 border border-gray-200 rounded-md divide-y divide-gray-100 bg-gray-50 overflow-hidden">
+                  <button type="button" onclick="selectCoupon(3000, '최대 할인 적용중')" class="w-full px-3.5 py-2.5 text-left text-[13px] hover:bg-indigo-50 flex items-center justify-between">
+                    <span><strong class="text-[#2B38E6]">3,000원</strong> 브랜드 중복 할인 (최대)</span>
+                    <span class="text-[11px] text-[#2B38E6] font-semibold">선택</span>
+                  </button>
+                  <button type="button" onclick="selectCoupon(2000, '할인 적용중')" class="w-full px-3.5 py-2.5 text-left text-[13px] hover:bg-indigo-50 flex items-center justify-between">
+                    <span><strong class="text-[#2B38E6]">2,000원</strong> 배민클럽 전용 쿠폰</span>
+                    <span class="text-[11px] text-gray-400">선택</span>
+                  </button>
+                  <button type="button" onclick="selectCoupon(0, '적용 안 함')" class="w-full px-3.5 py-2.5 text-left text-[13px] text-gray-500 hover:bg-gray-100 flex items-center justify-between">
+                    <span>쿠폰 적용 안 함</span>
+                    <span class="text-[11px] text-gray-400">선택</span>
+                  </button>
+                </div>
+
+                <!-- 선택 완료 버튼 -->
+                <button
+                  type="button"
+                  onclick="submitStep(4)"
+                  class="mt-4 section-action-btn has-choice"
+                >
+                  선택 완료
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- =========================================================
+         하단 프로그레스바 + 좌우반전 투명 배달이 아이콘 (02~05.png)
+    ========================================================== -->
+    <div class="bg-[#F4F5F7] px-5 pt-2 pb-2.5 shrink-0 select-none">
+      <div class="relative w-full h-3 rounded-full bg-[#BCEEE8] flex items-center">
+        <!-- 채워진 진행 바 -->
+        <div
+          id="progressFill"
+          class="h-full rounded-full bg-[#00B89C] transition-all duration-500 ease-out"
+          style="width: 20%;"
+        ></div>
+
+        <!-- 진행 퍼센트 텍스트 -->
+        <span
+          id="progressPercentLabel"
+          class="ml-3 text-[10.5px] font-extrabold text-[#009E88] leading-none transition-all duration-500"
+        >
+          20%
+        </span>
+
+        <!-- 좌우반전(scaleX(-1)) + 투명 배경 배달이 이미지 -->
+        <div
+          id="progressRider"
+          class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none transition-all duration-500 ease-out z-20"
+          style="left: 20%;"
+        >
+          <img
+            src="./baemin.png"
+            alt="배달이"
+            class="w-12 h-12 object-contain bg-transparent"
+            style="transform: scaleX(-1); background: transparent;"
+            onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src='baemin.png';}else{this.style.display='none';this.nextElementSibling.classList.remove('hidden');}"
+          />
+          <!-- baemin.png 미존재 시 좌우반전 투명 배경 배달이 벡터 폴백 -->
+          <svg class="hidden w-11 h-11 overflow-visible" viewBox="0 0 64 64" fill="none">
+            <!-- 뒤쪽 민트 배달통 -->
+            <rect x="6" y="29" width="16" height="16" rx="3" fill="#00B89C" stroke="#111827" stroke-width="2"/>
+            <circle cx="14" cy="37" r="4.5" fill="#FFFFFF"/>
+            <!-- 스쿠터 차체 -->
+            <path d="M14 48H48L44 37H35L32 43H16L14 48Z" fill="#00C4A7" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M44 37L41 25H45" stroke="#374151" stroke-width="2.6" stroke-linecap="round"/>
+            <circle cx="46.5" cy="27" r="2.2" fill="#FDE047" stroke="#111827" stroke-width="1.3"/>
+            <!-- 바퀴 -->
+            <circle cx="18" cy="50" r="6.5" fill="#1F2937" stroke="#111827" stroke-width="1.8"/>
+            <circle cx="18" cy="50" r="3" fill="#E5E7EB"/>
+            <circle cx="46" cy="50" r="6.5" fill="#1F2937" stroke="#111827" stroke-width="1.8"/>
+            <circle cx="46" cy="50" r="3" fill="#E5E7EB"/>
+            <!-- 라이더 몸통/바지 -->
+            <path d="M26 32L25 41H34L36 47" stroke="#374151" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M25 27L31 33L41 31" stroke="#00B89C" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <!-- 헬멧 & 안경 얼굴 -->
+            <circle cx="31" cy="17" r="10.5" fill="#00B89C" stroke="#111827" stroke-width="2"/>
+            <path d="M21 15C24 10.5 38 10.5 41 15" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="33" cy="18.5" r="7.5" fill="#F3D2C1"/>
+            <circle cx="31" cy="18" r="2.6" fill="#FFFFFF" stroke="#111827" stroke-width="1.5"/>
+            <circle cx="37" cy="18" r="2.6" fill="#FFFFFF" stroke="#111827" stroke-width="1.5"/>
+            <path d="M33.6 18H34.4" stroke="#111827" stroke-width="1.5"/>
+            <path d="M32 22.2C33.5 23.2 35.5 23 36.5 22" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- 하단 고정 결제 바 -->
+    <footer class="sticky bottom-0 z-30 bg-white px-5 pt-3.5 pb-6 shadow-[0_-2px_12px_rgba(0,0,0,0.05)] flex justify-end items-center shrink-0">
+      <button
+        id="payButton"
+        type="button"
+        onclick="handleBottomPayClick()"
+        class="pay-btn h-[50px] px-7 rounded-lg text-[16px] font-extrabold tracking-tight"
+      >
+        34,500원 결제하기
+      </button>
+    </footer>
+
+    <!-- =========================================================
+         주문서 장면 (06.png: '이대로 주문할까요?' + 5초 자동 확정 바)
+    ========================================================== -->
+    <div id="orderSheetOverlay" class="hidden fixed inset-0 z-40 bg-[#D7F0EC] flex items-center justify-center p-5 order-sheet-backdrop">
+      <div class="bg-white w-full max-w-[356px] rounded-[20px] p-5 shadow-[0_12px_34px_rgba(0,0,0,0.09)] order-sheet-card">
+        <h2 class="text-[18.5px] font-extrabold text-gray-900 text-center mb-4">이대로 주문할까요?</h2>
+
+        <!-- 첨부 map.png 지도 영역 -->
+        <div class="w-full h-[142px] rounded-xl overflow-hidden relative border border-gray-200 bg-[#EBF3FA] mb-4">
+          <img
+            src="./map.png"
+            alt="신촌 배달 위치 지도"
+            class="w-full h-full object-cover"
+            onerror="if(!this.dataset.retried){this.dataset.retried='1';this.src='map.png';}else{this.style.display='none';this.nextElementSibling.classList.remove('hidden');}"
+          />
+          <!-- map.png 미존재 시 신촌·연세대·세브란스 벡터 지도 폴백 -->
+          <svg class="hidden w-full h-full" viewBox="0 0 360 142" fill="none" preserveAspectRatio="xMidYMid slice">
+            <rect width="360" height="142" fill="#F2F4F7"/>
+            <path d="M115 18C145 8 215 10 245 34C265 54 245 92 205 102C160 112 110 95 102 62C96 40 102 24 115 18Z" fill="#DCE8F8"/>
+            <path d="M0 24L82 46L138 112L218 110L286 15L302 0" stroke="#FDE08D" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M0 32L76 52L134 118L222 116L360 98" stroke="#34D399" stroke-width="1.8"/>
+            <text x="180" y="34" text-anchor="middle" fill="#4B6CB7" font-size="9" font-weight="700">연세대학교 신촌캠퍼스</text>
+            <text x="202" y="88" text-anchor="middle" fill="#DC2626" font-size="8.5" font-weight="700">세브란스병원</text>
+            <text x="214" y="129" text-anchor="middle" fill="#374151" font-size="8.5" font-weight="700">신촌역</text>
+          </svg>
+          <!-- 지도 상단 검정 위치 핀 -->
+          <div class="pointer-events-none absolute left-[54%] top-[14%] -translate-x-1/2">
+            <svg width="24" height="30" viewBox="0 0 24 30" fill="none">
+              <path d="M12 0C5.37 0 0 5.37 0 12C0 20.25 12 30 12 30C12 30 24 20.25 24 12C24 5.37 18.63 0 12 0ZM12 16.2C9.68 16.2 7.8 14.32 7.8 12C7.8 9.68 9.68 7.8 12 7.8C14.32 7.8 16.2 9.68 16.2 12C16.2 14.32 14.32 16.2 12 16.2Z" fill="#111827"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 주문서 요약 본문 -->
+        <h3 class="text-[15.5px] font-extrabold text-gray-900 mb-3">주문서</h3>
+
+        <div id="orderSheetRows" class="space-y-2.5 mb-5 text-[13.5px] text-gray-800">
+          <!-- JS로 선택된 항목만 동적 렌더링 -->
+        </div>
+
+        <!-- 10초 자동 확정 프로그레스 바 ('이대로 주문할게요 (0:10)' -> '0:00') -->
+        <button
+          id="autoConfirmOrderBar"
+          type="button"
+          onclick="finalizeOrderNow()"
+          class="relative w-full h-[44px] rounded-lg overflow-hidden bg-[#BCEEE8] flex items-center justify-center cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <!-- 실시간 진행 바 (좌 -> 우 채워짐) -->
+          <div
+            id="autoConfirmFill"
+            class="absolute inset-y-0 left-0 bg-[#00B89C]"
+            style="width: 0%;"
+          ></div>
+          <!-- 카운트다운 문구 -->
+          <span
+            id="autoConfirmText"
+            class="relative z-10 text-[14px] font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.22)] tracking-tight"
+          >
+            이대로 주문할게요 (0:10)
+          </span>
+        </button>
+
+        <!-- 돌아가기 -->
+        <button
+          type="button"
+          onclick="closeOrderSheet()"
+          class="mt-3 w-full py-1 text-center text-[13px] font-medium text-gray-400 hover:text-gray-700 transition"
+        >
+          돌아가기
+        </button>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         최종 주문 완료 화면
+    ========================================================== -->
+    <div id="completeModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-5">
+      <div class="bg-white w-full max-w-[356px] rounded-2xl p-6 shadow-2xl text-center order-sheet-card">
+        <div class="w-14 h-14 rounded-full bg-[#1CE3CE]/20 text-[#0FA898] flex items-center justify-center mx-auto mb-3.5">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h3 class="text-[19px] font-extrabold text-gray-900 mb-1">주문이 확정되었습니다!</h3>
+        <p class="text-[13.5px] text-gray-500 mb-4">선택하신 주문서 내용대로 결제가 완료되었어요.</p>
+
+        <div id="finalSummaryBox" class="bg-gray-50 rounded-xl p-3.5 text-left text-[12.5px] text-gray-700 space-y-1.5 mb-5 border border-gray-100">
+          <!-- 요약 데이터 JS 삽입 -->
+        </div>
+
+        <button
+          type="button"
+          onclick="resetPrototype()"
+          class="w-full h-[44px] bg-[#1CE3CE] hover:bg-[#15D6C2] text-gray-900 font-extrabold text-[14.5px] rounded-xl transition"
+        >
+          처음부터 다시 체험하기
+        </button>
+      </div>
+    </div>
+
+    <!-- 토스트 알림 -->
+    <div id="toastContainer" class="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-max max-w-[90%]">
+      <div id="toastPill" class="toast-pill opacity-0 translate-y-2 bg-gray-900/90 text-white text-[13px] font-medium px-4 py-2.5 rounded-full shadow-lg">
+        안내 메시지
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 상태 관리
+    // =========================================================
+    const state = {
+      activeStep: 1, // 맨 처음 화면은 [02.png]처럼 배달 요청사항(1)이 열림
+      progressPercent: 20,
+      address: {
+        base: '서울 서대문구 연세로50',
+        detail: '',
+        gate: '#1234',
+        direction: '언더우드관 뒤 건물이에요'
+      },
+      deliveryCustomOpen: false,
+      deliveryCustomText: '',
+      storeCustomOpen: false,
+      storeCustomText: '',
+      couponDiscount: 3000,
+      paymentRequiredError: false
+    };
+
+    let autoConfirmRafId = null;
+    let autoConfirmStartTime = null;
+    const AUTO_CONFIRM_DURATION_MS = 10000;
+
+    // =========================================================
+    // 1. 아코디언 섹션 열기/닫기 및 즉시 중앙 스크롤
+    // =========================================================
+    function centerSection(stepIndex, smooth = true) {
+      const viewport = document.getElementById('scrollViewport');
+      const target = document.getElementById(`section-${stepIndex}`);
+      if (!viewport || !target || target.classList.contains('hidden')) return;
+
+      const viewportRect = viewport.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      const currentScrollTop = viewport.scrollTop;
+      const targetOffsetInViewport = targetRect.top - viewportRect.top;
+      const desiredScrollTop =
+        currentScrollTop + targetOffsetInViewport - (viewportRect.height / 2) + (targetRect.height / 2);
+
+      viewport.scrollTo({
+        top: Math.max(0, desiredScrollTop),
+        behavior: smooth ? 'smooth' : 'auto'
+      });
+    }
+
+    function openSection(stepIndex) {
+      state.activeStep = stepIndex;
+
+      for (let i = 0; i <= 4; i++) {
+        const sec = document.getElementById(`section-${i}`);
+        if (!sec) continue;
+
+        if (i === stepIndex) {
+          const wasHidden = sec.classList.contains('hidden');
+          sec.classList.remove('hidden', 'collapsed');
+          if (wasHidden) {
+            sec.classList.add('section-reveal');
+          }
+        } else {
+          // 진행이 완료되었거나 상단에 위치한 섹션은 접힌 카드 형태로 유지
+          if (i === 0 || !sec.classList.contains('hidden')) {
+            sec.classList.remove('hidden');
+            sec.classList.add('collapsed');
+          }
+        }
+      }
+
+      // 유예시간 없이 즉시 부드럽게 중앙 스크롤
+      requestAnimationFrame(() => centerSection(stepIndex, true));
+      setTimeout(() => centerSection(stepIndex, true), 200);
+      setTimeout(() => centerSection(stepIndex, true), 360);
+    }
+
+    function handleHeaderClick(stepIndex) {
+      const sec = document.getElementById(`section-${stepIndex}`);
+      if (!sec || sec.classList.contains('hidden')) return;
+      if (state.activeStep !== stepIndex) {
+        openSection(stepIndex);
+      }
+    }
+
+    // =========================================================
+    // 2. 하단 배달이 프로그레스바 업데이트
+    // =========================================================
+    function updateProgressBar(percent) {
+      const clamped = Math.max(0, Math.min(100, percent));
+      state.progressPercent = clamped;
+
+      const fillEl = document.getElementById('progressFill');
+      const riderEl = document.getElementById('progressRider');
+      const labelEl = document.getElementById('progressPercentLabel');
+
+      if (fillEl) fillEl.style.width = `${clamped}%`;
+      if (riderEl) riderEl.style.left = `${clamped}%`;
+      if (labelEl) {
+        labelEl.textContent = `${clamped}%`;
+        if (clamped >= 90) {
+          labelEl.classList.add('opacity-0');
+        } else {
+          labelEl.classList.remove('opacity-0');
+        }
+      }
+    }
+
+    // =========================================================
+    // 3. 배달 주소 등록 (01.png -> 02.png 복귀)
+    // =========================================================
+    function submitAddress() {
+      const detail = document.getElementById('detailAddressInput').value.trim();
+      const gate = document.getElementById('gateCodeInput').value.trim();
+      const direction = document.getElementById('directionInput').value.trim();
+
+      state.address.detail = detail;
+      state.address.gate = gate;
+      state.address.direction = direction;
+
+      const summary = detail ? `연세로50 ${detail}` : '서울 서대문구 연세로50';
+      document.getElementById('summary-0').textContent = summary;
+
+      // 주소 등록 후 배달 요청사항 섹션으로 자연스럽게 이동
+      openSection(1);
+    }
+
+    // =========================================================
+    // 4. 아이콘 클릭 (기본 <-> O 토글, X 상태 없음)
+    // =========================================================
+    function toggleIconChoice(btnEl) {
+      const group = btnEl.getAttribute('data-group');
+      const current = btnEl.getAttribute('data-choice') || 'none';
+      const nextChoice = current === 'yes' ? 'none' : 'yes';
+
+      // 결제수단은 단일 선택 (클릭 시 O / 재클릭 시 해제)
+      if (group === 'payment') {
+        document.querySelectorAll('.icon-option-btn[data-group="payment"]').forEach(other => {
+          if (other !== btnEl) {
+            other.setAttribute('data-choice', 'none');
+          }
+        });
+        if (nextChoice === 'yes') {
+          clearPaymentRequiredAlert();
+        }
+      }
+
+      btnEl.setAttribute('data-choice', nextChoice);
+      refreshStepButtonLabel(group);
+    }
+
+    // =========================================================
+    // 5. 직접 입력 (점선 연필 아이콘 & 문구 칩)
+    // =========================================================
+    function toggleCustomInputBox(group) {
+      const isDelivery = group === 'delivery';
+      const panel = document.getElementById(isDelivery ? 'deliveryCustomPanel' : 'storeCustomPanel');
+      const pencilBtn = document.getElementById(isDelivery ? 'deliveryPencilBtn' : 'storePencilBtn');
+      const inputEl = document.getElementById(isDelivery ? 'deliveryCustomInput' : 'storeCustomInput');
+      const stepIdx = isDelivery ? 1 : 2;
+
+      const isOpening = panel.classList.contains('hidden');
+      if (isOpening) {
+        panel.classList.remove('hidden');
+        pencilBtn.classList.add('active');
+        if (isDelivery) state.deliveryCustomOpen = true;
+        else state.storeCustomOpen = true;
+
+        setTimeout(() => {
+          inputEl.focus();
+          centerSection(stepIdx, true);
+        }, 60);
+      } else {
+        panel.classList.add('hidden');
+        if (!inputEl.value.trim()) {
+          pencilBtn.classList.remove('active');
+        }
+        if (isDelivery) state.deliveryCustomOpen = false;
+        else state.storeCustomOpen = false;
+        setTimeout(() => centerSection(stepIdx, true), 60);
+      }
+    }
+
+    function onCustomInputChange(group) {
+      const isDelivery = group === 'delivery';
+      const inputEl = document.getElementById(isDelivery ? 'deliveryCustomInput' : 'storeCustomInput');
+      const pencilBtn = document.getElementById(isDelivery ? 'deliveryPencilBtn' : 'storePencilBtn');
+      const val = inputEl.value.trim();
+
+      if (isDelivery) state.deliveryCustomText = val;
+      else state.storeCustomText = val;
+
+      if (val) {
+        pencilBtn.classList.add('active');
+      } else {
+        const panel = document.getElementById(isDelivery ? 'deliveryCustomPanel' : 'storeCustomPanel');
+        if (panel.classList.contains('hidden')) {
+          pencilBtn.classList.remove('active');
+        }
+      }
+
+      refreshStepButtonLabel(group);
+    }
+
+    function clearCustomInput(group) {
+      const isDelivery = group === 'delivery';
+      const inputEl = document.getElementById(isDelivery ? 'deliveryCustomInput' : 'storeCustomInput');
+      inputEl.value = '';
+      onCustomInputChange(group);
+      inputEl.focus();
+    }
+
+    function applyPhraseChip(group, phrase) {
+      const isDelivery = group === 'delivery';
+      const inputEl = document.getElementById(isDelivery ? 'deliveryCustomInput' : 'storeCustomInput');
+      inputEl.value = phrase;
+      onCustomInputChange(group);
+      inputEl.focus();
+    }
+
+    // 아무것도 선택 안 하면 '넘어가기', 선택 시 '선택 완료' (결제수단은 항상 '선택 완료')
+    function refreshStepButtonLabel(group) {
+      const btnIdMap = {
+        delivery: 'deliveryActionBtn',
+        store: 'storeActionBtn',
+        payment: 'paymentActionBtn'
+      };
+      const actionBtn = document.getElementById(btnIdMap[group]);
+      if (!actionBtn) return;
+
+      const selectedIcons = Array.from(
+        document.querySelectorAll(`.icon-option-btn[data-group="${group}"]`)
+      ).filter(btn => btn.getAttribute('data-choice') === 'yes');
+
+      let hasCustomText = false;
+      if (group === 'delivery') {
+        hasCustomText = Boolean(document.getElementById('deliveryCustomInput').value.trim());
+      } else if (group === 'store') {
+        hasCustomText = Boolean(document.getElementById('storeCustomInput').value.trim());
+      }
+
+      const hasAnySelection = selectedIcons.length > 0 || hasCustomText;
+
+      if (group === 'payment') {
+        actionBtn.textContent = '선택 완료';
+        actionBtn.classList.toggle('has-choice', hasAnySelection);
+        return;
+      }
+
+      if (hasAnySelection) {
+        actionBtn.textContent = '선택 완료';
+        actionBtn.classList.add('has-choice');
+      } else {
+        actionBtn.textContent = '넘어가기';
+        actionBtn.classList.remove('has-choice');
+      }
+    }
+
+    // =========================================================
+    // 6. 단계 완료 처리 및 즉시 다음 섹션 스크롤
+    // =========================================================
+    function getGroupFormattedItems(group) {
+      const items = [];
+      document.querySelectorAll(`.icon-option-btn[data-group="${group}"]`).forEach(btn => {
+        const choice = btn.getAttribute('data-choice');
+        const label = btn.getAttribute('data-label');
+        if (choice === 'yes') items.push(`${label} O`);
+      });
+
+      if (group === 'delivery') {
+        const custom = document.getElementById('deliveryCustomInput').value.trim();
+        if (custom) items.push(custom);
+      } else if (group === 'store') {
+        const custom = document.getElementById('storeCustomInput').value.trim();
+        if (custom) items.push(custom);
+      }
+
+      return items;
+    }
+
+    function getSelectedPaymentMethod() {
+      const selected = Array.from(
+        document.querySelectorAll('.icon-option-btn[data-group="payment"]')
+      ).find(btn => btn.getAttribute('data-choice') === 'yes');
+      return selected ? selected.getAttribute('data-label') : '';
+    }
+
+    function triggerPaymentRequiredAlert() {
+      state.paymentRequiredError = true;
+      const paySection = document.getElementById('section-3');
+      const reqLabel = document.getElementById('paymentRequiredLabel');
+
+      if (paySection) {
+        paySection.classList.remove('hidden', 'collapsed', 'required-alert');
+        void paySection.offsetWidth;
+        paySection.classList.add('required-alert');
+      }
+      if (reqLabel) {
+        reqLabel.textContent = '결제수단을 선택해 주세요 *필수';
+        reqLabel.classList.remove('font-normal', 'text-[#00B8A9]');
+        reqLabel.classList.add('font-extrabold', 'text-[#EF4444]');
+      }
+    }
+
+    function clearPaymentRequiredAlert() {
+      state.paymentRequiredError = false;
+      const paySection = document.getElementById('section-3');
+      const reqLabel = document.getElementById('paymentRequiredLabel');
+      if (paySection) {
+        paySection.classList.remove('required-alert');
+      }
+      if (reqLabel) {
+        reqLabel.textContent = '*필수';
+        reqLabel.classList.remove('font-extrabold', 'text-[#EF4444]');
+        reqLabel.classList.add('font-normal', 'text-[#00B8A9]');
+      }
+    }
+
+    function submitStep(stepIndex) {
+      // 1. 배달 요청사항 완료 -> 가게 요청사항(40%)으로 즉시 이동
+      if (stepIndex === 1) {
+        const items = getGroupFormattedItems('delivery');
+        document.getElementById('summary-1').textContent = items.join(', ');
+        updateProgressBar(Math.max(state.progressPercent, 40));
+        openSection(2);
+        return;
+      }
+
+      // 2. 가게 요청사항 완료 -> 결제수단(60%)으로 즉시 이동
+      if (stepIndex === 2) {
+        const items = getGroupFormattedItems('store');
+        document.getElementById('summary-2').textContent = items.join(', ');
+        updateProgressBar(Math.max(state.progressPercent, 60));
+        openSection(3);
+        return;
+      }
+
+      // 3. 결제수단 필수 선택 확인 -> 할인쿠폰(80%)으로 즉시 이동
+      if (stepIndex === 3) {
+        const method = getSelectedPaymentMethod();
+        if (!method) {
+          triggerPaymentRequiredAlert();
+          return;
+        }
+        document.getElementById('summary-3').textContent = method;
+        updateProgressBar(Math.max(state.progressPercent, 80));
+        openSection(4);
+        return;
+      }
+
+      // 4. 할인쿠폰 완료 -> 결제수단 필수 체크 후 100% 및 주문서(06.png) 열기
+      if (stepIndex === 4) {
+        const method = getSelectedPaymentMethod();
+        if (!method) {
+          openSection(3);
+          setTimeout(() => triggerPaymentRequiredAlert(), 120);
+          return;
+        }
+
+        const couponSummary = state.couponDiscount > 0
+          ? `${state.couponDiscount.toLocaleString()}원 할인 적용`
+          : '쿠폰 미적용';
+        document.getElementById('summary-4').textContent = couponSummary;
+        updateProgressBar(100);
+        openOrderSheet();
+      }
+    }
+
+    // =========================================================
+    // 7. 할인쿠폰 드롭다운 선택 & 금액 반영
+    // =========================================================
+    function toggleCouponDropdown() {
+      const dropdown = document.getElementById('couponDropdown');
+      const chevron = document.getElementById('couponChevron');
+      const isHidden = dropdown.classList.contains('hidden');
+
+      if (isHidden) {
+        dropdown.classList.remove('hidden');
+        chevron.style.transform = 'rotate(90deg)';
+      } else {
+        dropdown.classList.add('hidden');
+        chevron.style.transform = 'rotate(0deg)';
+      }
+      setTimeout(() => centerSection(4, true), 60);
+    }
+
+    function selectCoupon(amount, badgeText) {
+      state.couponDiscount = amount;
+      const labelEl = document.getElementById('selectedCouponLabel');
+      const badgeEl = document.getElementById('couponBadgeText');
+
+      if (amount > 0) {
+        labelEl.innerHTML = `<strong class="text-[#2B38E6] font-bold">${amount.toLocaleString()}원</strong> 할인 적용됨`;
+        badgeEl.textContent = badgeText;
+      } else {
+        labelEl.innerHTML = `<span class="text-gray-500">쿠폰 적용 안 함</span>`;
+        badgeEl.textContent = '쿠폰 미적용';
+      }
+
+      document.getElementById('couponDropdown').classList.add('hidden');
+      document.getElementById('couponChevron').style.transform = 'rotate(0deg)';
+
+      const finalPrice = getFinalPrice();
+      document.getElementById('payButton').textContent = `${finalPrice.toLocaleString()}원 결제하기`;
+    }
+
+    function getFinalPrice() {
+      const baseMenu = 38500;
+      const deliveryTip = 2000;
+      const fixedDiscount = 3000; // 배달팁 할인 1,000원 + BHC 할인 2,000원
+      return baseMenu + deliveryTip - fixedDiscount - state.couponDiscount;
+    }
+
+    // =========================================================
+    // 8. 주문서 장면 (06.png) + 10초 자동 확정 카운트다운 바
+    // =========================================================
+    function handleBottomPayClick() {
+      const method = getSelectedPaymentMethod();
+      if (!method) {
+        openSection(3);
+        setTimeout(() => triggerPaymentRequiredAlert(), 120);
+        return;
+      }
+      updateProgressBar(100);
+      openOrderSheet();
+    }
+
+    function buildOrderSheetRows() {
+      const rowsEl = document.getElementById('orderSheetRows');
+      if (!rowsEl) return;
+
+      const addrParts = [state.address.base];
+      if (state.address.detail) addrParts.push(state.address.detail);
+      const addrLine = addrParts.join(' ');
+
+      const deliveryItems = getGroupFormattedItems('delivery');
+      const storeItems = getGroupFormattedItems('store');
+      const paymentMethod = getSelectedPaymentMethod();
+      const finalPrice = getFinalPrice();
+
+      let html = `
+        <!-- 1. 배달 주소 -->
+        <div class="flex items-start gap-2.5">
+          <span class="w-5 h-5 flex items-center justify-center shrink-0 mt-0.5 text-gray-900">
+            <svg width="16" height="19" viewBox="0 0 24 28" fill="currentColor">
+              <path d="M12 0C5.37 0 0 5.37 0 12C0 20.25 12 28 12 28C12 28 24 20.25 24 12C24 5.37 18.63 0 12 0ZM12 16C9.79 16 8 14.21 8 12C8 9.79 9.79 8 12 8C14.21 8 16 9.79 16 12C16 14.21 14.21 16 12 16Z"/>
+            </svg>
+          </span>
+          <span class="leading-snug font-medium text-gray-800">${addrLine}</span>
+        </div>
+      `;
+
+      // 2. 배달 요청사항 (선택한 항목이 있을 때만 표시)
+      if (deliveryItems.length > 0) {
+        html += `
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 flex items-center justify-center shrink-0 mt-0.5 text-gray-900">
+              <svg width="18" height="16" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5.5" cy="15.5" r="2.8" fill="currentColor"/>
+                <circle cx="18.5" cy="15.5" r="2.8" fill="currentColor"/>
+                <path d="M3 13H14L16.5 7H19.5"/>
+                <path d="M16 4H20"/>
+                <rect x="2.5" y="7.5" width="6" height="5" rx="1" fill="currentColor"/>
+              </svg>
+            </span>
+            <span class="leading-snug font-medium text-gray-800">${deliveryItems.join(', ')}</span>
+          </div>
+        `;
+      }
+
+      // 3. 가게 요청사항 (선택한 항목이 있을 때만 표시)
+      if (storeItems.length > 0) {
+        html += `
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 flex items-center justify-center shrink-0 mt-0.5 text-gray-900">
+              <svg width="16" height="18" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M5 2V8C5 9.4 6.1 10.5 7.5 10.5C8.9 10.5 10 9.4 10 8V2"/>
+                <path d="M7.5 2V20"/>
+                <ellipse cx="15" cy="6" rx="2.5" ry="3.8" fill="currentColor"/>
+                <path d="M15 9.8V20"/>
+              </svg>
+            </span>
+            <span class="leading-snug font-medium text-gray-800">${storeItems.join(', ')}</span>
+          </div>
+        `;
+      }
+
+      // 4. 결제수단
+      if (paymentMethod) {
+        html += `
+          <div class="flex items-start gap-2.5">
+            <span class="w-5 h-5 flex items-center justify-center shrink-0 mt-0.5 text-gray-900">
+              <svg width="17" height="14" viewBox="0 0 22 18" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="1" y="1" width="20" height="16" rx="2.5"/>
+                <line x1="1" y1="6" x2="21" y2="6" stroke-width="2.4"/>
+              </svg>
+            </span>
+            <span class="leading-snug font-medium text-gray-800">${paymentMethod}</span>
+          </div>
+        `;
+      }
+
+      // 5. 주문 메뉴 & 최종 금액 영수증 요약
+      html += `
+        <div class="flex items-start gap-2.5">
+          <span class="w-5 h-5 flex items-center justify-center shrink-0 mt-0.5 text-gray-900">
+            <svg width="16" height="18" viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round">
+              <path d="M3 2H17V20L14.5 18.2L12 20L10 18.2L8 20L5.5 18.2L3 20V2Z"/>
+              <line x1="6.5" y1="7" x2="13.5" y2="7"/>
+              <line x1="6.5" y1="10.5" x2="13.5" y2="10.5"/>
+              <line x1="6.5" y1="14" x2="11" y2="14"/>
+            </svg>
+          </span>
+          <div class="leading-snug font-medium text-gray-800">
+            <div>BHC</div>
+            <div>고추바사삭 (순살) · <strong class="font-bold text-gray-900">${finalPrice.toLocaleString()}원</strong></div>
+          </div>
+        </div>
+      `;
+
+      rowsEl.innerHTML = html;
+    }
+
+    function openOrderSheet() {
+      buildOrderSheetRows();
+      document.getElementById('orderSheetOverlay').classList.remove('hidden');
+      startAutoConfirmCountdown();
+    }
+
+    function closeOrderSheet() {
+      stopAutoConfirmCountdown();
+      document.getElementById('orderSheetOverlay').classList.add('hidden');
+    }
+
+    function startAutoConfirmCountdown() {
+      stopAutoConfirmCountdown();
+      const fillEl = document.getElementById('autoConfirmFill');
+      const textEl = document.getElementById('autoConfirmText');
+      if (!fillEl || !textEl) return;
+
+      fillEl.style.width = '0%';
+      textEl.textContent = '이대로 주문할게요 (0:10)';
+      autoConfirmStartTime = performance.now();
+
+      const tick = (now) => {
+        if (!autoConfirmStartTime) return;
+        const elapsed = now - autoConfirmStartTime;
+        const ratio = Math.min(1, elapsed / AUTO_CONFIRM_DURATION_MS);
+        const remainingSec = Math.max(0, Math.ceil((AUTO_CONFIRM_DURATION_MS - elapsed) / 1000));
+        const formattedSec = String(remainingSec).padStart(2, '0');
+
+        fillEl.style.width = `${(ratio * 100).toFixed(2)}%`;
+        textEl.textContent = `이대로 주문할게요 (0:${formattedSec})`;
+
+        if (ratio >= 1) {
+          stopAutoConfirmCountdown();
+          finalizeOrderNow();
+          return;
+        }
+        autoConfirmRafId = requestAnimationFrame(tick);
+      };
+
+      autoConfirmRafId = requestAnimationFrame(tick);
+    }
+
+    function stopAutoConfirmCountdown() {
+      if (autoConfirmRafId) {
+        cancelAnimationFrame(autoConfirmRafId);
+        autoConfirmRafId = null;
+      }
+      autoConfirmStartTime = null;
+    }
+
+    function finalizeOrderNow() {
+      stopAutoConfirmCountdown();
+      document.getElementById('orderSheetOverlay').classList.add('hidden');
+
+      const addrFull = state.address.detail
+        ? `${state.address.base} ${state.address.detail}`
+        : state.address.base;
+      const deliveryItems = getGroupFormattedItems('delivery');
+      const storeItems = getGroupFormattedItems('store');
+      const paymentMethod = getSelectedPaymentMethod() || '카카오페이';
+      const finalPrice = getFinalPrice();
+
+      const summaryBox = document.getElementById('finalSummaryBox');
+      summaryBox.innerHTML = `
+        <div class="flex justify-between gap-2"><span class="text-gray-400 shrink-0">배달 주소</span><span class="font-semibold text-gray-800 text-right">${addrFull}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-gray-400 shrink-0">배달 요청</span><span class="font-semibold text-gray-800 text-right">${deliveryItems.length ? deliveryItems.join(', ') : '선택 없음'}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-gray-400 shrink-0">가게 요청</span><span class="font-semibold text-gray-800 text-right">${storeItems.length ? storeItems.join(', ') : '선택 없음'}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-gray-400 shrink-0">결제 수단</span><span class="font-semibold text-gray-800 text-right">${paymentMethod}</span></div>
+        <div class="flex justify-between gap-2 pt-1.5 border-t border-gray-200"><span class="text-gray-500 font-bold shrink-0">최종 결제</span><span class="font-extrabold text-[#2B38E6] text-right">${finalPrice.toLocaleString()}원</span></div>
+      `;
+
+      document.getElementById('completeModal').classList.remove('hidden');
+    }
+
+    // =========================================================
+    // 9. 토스트 알림 & 전체 초기화
+    // =========================================================
+    let toastTimeout = null;
+    function showToast(message) {
+      const pill = document.getElementById('toastPill');
+      if (!pill) return;
+
+      pill.textContent = message;
+      pill.classList.remove('opacity-0', 'translate-y-2');
+      pill.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        pill.classList.remove('opacity-100', 'translate-y-0');
+        pill.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    function resetPrototype() {
+      stopAutoConfirmCountdown();
+
+      state.activeStep = 1;
+      state.progressPercent = 20;
+      state.address = {
+        base: '서울 서대문구 연세로50',
+        detail: '',
+        gate: '#1234',
+        direction: '언더우드관 뒤 건물이에요'
+      };
+      state.deliveryCustomOpen = false;
+      state.deliveryCustomText = '';
+      state.storeCustomOpen = false;
+      state.storeCustomText = '';
+      state.couponDiscount = 3000;
+      state.paymentRequiredError = false;
+
+      // 입력값 초기화
+      document.getElementById('detailAddressInput').value = '';
+      document.getElementById('gateCodeInput').value = '#1234';
+      document.getElementById('directionInput').value = '언더우드관 뒤 건물이에요';
+      document.getElementById('deliveryCustomInput').value = '';
+      document.getElementById('storeCustomInput').value = '';
+
+      // 직접 입력 패널 닫기
+      document.getElementById('deliveryCustomPanel').classList.add('hidden');
+      document.getElementById('storeCustomPanel').classList.add('hidden');
+      document.getElementById('deliveryPencilBtn').classList.remove('active');
+      document.getElementById('storePencilBtn').classList.remove('active');
+
+      // 아이콘 선택 상태 초기화
+      document.querySelectorAll('.icon-option-btn').forEach(btn => {
+        btn.setAttribute('data-choice', 'none');
+      });
+      refreshStepButtonLabel('delivery');
+      refreshStepButtonLabel('store');
+      refreshStepButtonLabel('payment');
+      clearPaymentRequiredAlert();
+
+      // 쿠폰 초기화
+      selectCoupon(3000, '최대 할인 적용중');
+
+      // 요약 헤더 초기화
+      for (let i = 0; i <= 4; i++) {
+        const sumEl = document.getElementById(`summary-${i}`);
+        if (sumEl) sumEl.textContent = '';
+      }
+
+      // 섹션 노출 상태 초기화 (0: 접힘, 1: 열림, 2~4: 숨김)
+      const sec0 = document.getElementById('section-0');
+      const sec1 = document.getElementById('section-1');
+      sec0.classList.remove('hidden');
+      sec0.classList.add('collapsed');
+      sec1.classList.remove('hidden', 'collapsed');
+      [2, 3, 4].forEach(idx => {
+        const s = document.getElementById(`section-${idx}`);
+        s.classList.add('hidden');
+        s.classList.remove('collapsed');
+      });
+
+      document.getElementById('orderSheetOverlay').classList.add('hidden');
+      document.getElementById('completeModal').classList.add('hidden');
+
+      updateProgressBar(20);
+      setTimeout(() => centerSection(1, false), 50);
+    }
+
+    // 초기 실행: 맨 처음 화면은 [02.png]처럼 배달 요청사항(1)이 중앙에 열림
+    window.addEventListener('DOMContentLoaded', () => {
+      updateProgressBar(20);
+      setTimeout(() => centerSection(1, false), 50);
+    });
+  </script>
+</body>
+</html>
